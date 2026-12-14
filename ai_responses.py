@@ -21,7 +21,7 @@ from discord import app_commands
 logger = logging.getLogger("vlg_bot.ai")
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
 MAX_MEMORY_EXCHANGES = 20
-MEMORY_RETENTION_SECONDS = 30 * 24 * 60 * 60
+MEMORY_RETENTION_SECONDS = 7 * 24 * 60 * 60
 MAX_PROMPT_CHARS = 4000
 AI_COOLDOWN_SECONDS = 10
 # Facts the AI can answer from. Edit the file and restart the bot to update them.
