@@ -118,6 +118,9 @@ async def on_message(message: discord.Message, gained_xp: bool):
 
     if not leveled_up:
         return
+    from server_setup import get_server_config  # imported here to avoid a circular import
+    if not get_server_config(message.guild.id)["level_announcements"]:
+        return  # a server turned level-up messages off; the roles were still given above
     text = f"🎉 {member.mention} reached **level {level}**!"
     if added:
         text += " New role: " + ", ".join(f"**{role.name}**" for role in added)
