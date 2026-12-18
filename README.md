@@ -76,7 +76,7 @@ Fill in `.env`. Variables already set by a host take priority over the file.
 python bot.py
 ```
 
-Slash commands sync at startup. In each server, run `/setup` to choose channels, the welcome message, a prefix (up to 5 characters, no spaces) and whether level-ups are announced in chat.
+Slash commands sync at startup. In each server, run `/setup` to choose channels, the welcome message, a one-symbol prefix such as `!` or `?` and whether level-ups are announced in chat.
 
 ## Hosting
 

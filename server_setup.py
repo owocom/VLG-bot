@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 import sqlite3
+import unicodedata
 from typing import Any
 
 import discord
@@ -12,21 +13,25 @@ from shared import is_authorized
 DB_PATH = os.environ.get("DB_PATH") or os.environ.get("BOT_DB_PATH") or "bot.db"
 DEFAULT_PREFIX = "!v"
 DEFAULT_WELCOME_MESSAGE = "Welcome {user} to {server}!"
-MAX_PREFIX_LENGTH = 5
 MAX_WELCOME_LENGTH = 500
 _BAD_PREFIX_CHARS = set("@<>`")  # would ping people or break the formatting of help text
 
 
 def prefix_problem(text: str) -> str | None:
-    """Why this can't be a command prefix, or None if it is fine."""
+    """Why this can't be a command prefix, or None if it is fine.
+
+    A custom prefix is one symbol, like ! ? . or $. The default `!v` is always allowed.
+    """
+    if text == DEFAULT_PREFIX:
+        return None
     if not text:
         return "It can't be empty."
-    if len(text) > MAX_PREFIX_LENGTH:
-        return f"It can be at most {MAX_PREFIX_LENGTH} characters."
-    if not text.isprintable() or any(ch.isspace() for ch in text):
-        return "It can't contain spaces or line breaks."
-    if _BAD_PREFIX_CHARS & set(text):
-        return "It can't contain @, <, > or backticks."
+    if len(text) != 1:
+        return "It has to be a single symbol, like `!`, `?` or `.`."
+    if text in _BAD_PREFIX_CHARS:
+        return "It can't be `@`, `<`, `>` or a backtick."
+    if unicodedata.category(text)[0] not in "PS":  # punctuation or symbol
+        return "It has to be a symbol or punctuation mark, not a letter, number or space."
     return None
 
 
@@ -322,8 +327,8 @@ async def _run_setup_wizard(interaction: discord.Interaction) -> None:
             current["welcome_message"] = message_answer.strip()
 
     question = (
-        f"Q6: What prefix should the bot use for `!v`-style commands? Example: `!`, `?`, or `!v`. "
-        f"Up to {MAX_PREFIX_LENGTH} characters, no spaces. Type `default` to keep `!v`."
+        "Q6: What prefix should the bot use for `!v`-style commands? Pick a single symbol, "
+        "like `!`, `?` or `.`. `!v` keeps working either way. Type `default` to keep `!v`."
     )
     for _ in range(3):  # allow a couple of corrections
         prefix_answer = await _prompt_for_response(interaction.client, channel, interaction.user.id, question, timeout=120)
@@ -405,7 +410,6 @@ def setup(bot: discord.Client, tree: app_commands.CommandTree) -> None:
 __all__ = [
     "DEFAULT_PREFIX",
     "DEFAULT_WELCOME_MESSAGE",
-    "MAX_PREFIX_LENGTH",
     "prefix_problem",
     "ensure_schema",
     "get_server_config",
