@@ -27,7 +27,7 @@ https://telegra.ph/VLG-Terms-of-Service-12-11
 - **Moderation:** kick, ban, timeout, roles, channel management and optional logs
 - **Levels:** based on chat activity, with automatic level roles
 - **Music:** SoundCloud search and links supported by `yt-dlp`, with a queue
-- **Server setup:** welcome messages, log and moderation channels, custom prefix
+- **Server setup:** welcome messages, log and moderation channels, custom prefix, level-up message on/off
 - **Utility and fun:** AFK, avatar and profile info, leaderboard, New Year countdown, games and random content
 - **AI replies:** optional Gemini replies with short per-server memory
 
@@ -76,7 +76,7 @@ Fill in `.env`. Variables already set by a host take priority over the file.
 python bot.py
 ```
 
-Slash commands sync at startup. In each server, run `/setup` to choose channels, the welcome message and an extra prefix.
+Slash commands sync at startup. In each server, run `/setup` to choose channels, the welcome message, a prefix (up to 5 characters, no spaces) and whether level-ups are announced in chat.
 
 ## Hosting
 

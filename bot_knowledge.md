@@ -11,7 +11,7 @@ Your replies are generated with Google's Gemini.
 - Levels: chatting earns XP. `/level`, `/levelroles`, `/levelsync`, and `!v leaderboard`.
 - Music: `/play` (search terms use SoundCloud; SoundCloud and YouTube links work), `/queue`, `/skip`, `/pause`, `/resume`, `/stop`, `/leave`, `/volume`, `/loop`, `/shuffle`.
 - Moderation: `/kick`, `/ban`, `/timeout`, `/removetimeout`, `/addrole`, `/removerole`.
-- Server: `/setup` for the log, moderation and welcome channels and a custom prefix.
+- Server: `/setup` for the log, moderation and welcome channels, a custom prefix (up to 5 characters) and turning level-up messages on or off.
 - Fun: `/coinflip` (losing gives a 1-minute timeout), `/rate`, `/8ball`, `/slap`, `/roast`, `/qna`, `/cat`, `/dog`, `/meme`, `/joke`, `/fact`, `/ship`, `/choose`.
 - Utility: `/afk`, `/afklist`, `/avatar`, `/whois`, `/newyear`.
 - AI memory: `/ai-memory-forget` removes your own saved chats, `/ai-memory-clear` is for server managers.

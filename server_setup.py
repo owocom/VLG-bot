@@ -12,6 +12,36 @@ from shared import is_authorized
 DB_PATH = os.environ.get("DB_PATH") or os.environ.get("BOT_DB_PATH") or "bot.db"
 DEFAULT_PREFIX = "!v"
 DEFAULT_WELCOME_MESSAGE = "Welcome {user} to {server}!"
+MAX_PREFIX_LENGTH = 5
+MAX_WELCOME_LENGTH = 500
+_BAD_PREFIX_CHARS = set("@<>`")  # would ping people or break the formatting of help text
+
+
+def prefix_problem(text: str) -> str | None:
+    """Why this can't be a command prefix, or None if it is fine."""
+    if not text:
+        return "It can't be empty."
+    if len(text) > MAX_PREFIX_LENGTH:
+        return f"It can be at most {MAX_PREFIX_LENGTH} characters."
+    if not text.isprintable() or any(ch.isspace() for ch in text):
+        return "It can't contain spaces or line breaks."
+    if _BAD_PREFIX_CHARS & set(text):
+        return "It can't contain @, <, > or backticks."
+    return None
+
+
+def _clean_prefix(value: Any) -> str:
+    text = str(value or "").strip()
+    return text if prefix_problem(text) is None else DEFAULT_PREFIX
+
+
+def _parse_yes_no(answer: str | None) -> bool | None:
+    clean = (answer or "").strip().lower()
+    if clean in {"yes", "y", "enable", "enabled", "on", "true"}:
+        return True
+    if clean in {"no", "n", "disable", "disabled", "off", "false"}:
+        return False
+    return None
 
 
 def _connect_db() -> sqlite3.Connection:
@@ -31,10 +61,14 @@ def ensure_schema() -> None:
             welcome_channel_id INTEGER,
             welcome_enabled INTEGER NOT NULL DEFAULT 1,
             welcome_message TEXT NOT NULL DEFAULT 'Welcome {user} to {server}!',
-            prefix TEXT NOT NULL DEFAULT '!v'
+            prefix TEXT NOT NULL DEFAULT '!v',
+            level_announcements INTEGER NOT NULL DEFAULT 1
         )
         """
     )
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(guild_config)")}
+    if "level_announcements" not in columns:  # databases from before this setting
+        conn.execute("ALTER TABLE guild_config ADD COLUMN level_announcements INTEGER NOT NULL DEFAULT 1")
     conn.commit()
     conn.close()
 
@@ -53,7 +87,7 @@ def _read_server_config(guild_id: int) -> dict[str, Any]:
     ensure_schema()
     with _connect_db() as conn:
         row = conn.execute(
-            "SELECT log_channel_id, moderation_channel_id, welcome_channel_id, welcome_enabled, welcome_message, prefix FROM guild_config WHERE guild_id = ?",
+            "SELECT log_channel_id, moderation_channel_id, welcome_channel_id, welcome_enabled, welcome_message, prefix, level_announcements FROM guild_config WHERE guild_id = ?",
             (guild_id,),
         ).fetchone()
 
@@ -65,6 +99,7 @@ def _read_server_config(guild_id: int) -> dict[str, Any]:
             "welcome_enabled": True,
             "welcome_message": DEFAULT_WELCOME_MESSAGE,
             "prefix": DEFAULT_PREFIX,
+            "level_announcements": True,
         }
 
     return {
@@ -73,7 +108,8 @@ def _read_server_config(guild_id: int) -> dict[str, Any]:
         "welcome_channel_id": row["welcome_channel_id"],
         "welcome_enabled": bool(row["welcome_enabled"]),
         "welcome_message": row["welcome_message"] or DEFAULT_WELCOME_MESSAGE,
-        "prefix": row["prefix"] or DEFAULT_PREFIX,
+        "prefix": _clean_prefix(row["prefix"]),
+        "level_announcements": bool(row["level_announcements"]),
     }
 
 
@@ -85,8 +121,9 @@ def update_server_config(guild_id: int, **values: Any) -> None:
         "moderation_channel_id": values.get("moderation_channel_id"),
         "welcome_channel_id": values.get("welcome_channel_id"),
         "welcome_enabled": int(bool(values.get("welcome_enabled", True))),
-        "welcome_message": values.get("welcome_message") or DEFAULT_WELCOME_MESSAGE,
-        "prefix": values.get("prefix") or DEFAULT_PREFIX,
+        "welcome_message": (values.get("welcome_message") or DEFAULT_WELCOME_MESSAGE)[:MAX_WELCOME_LENGTH],
+        "prefix": _clean_prefix(values.get("prefix")),
+        "level_announcements": int(bool(values.get("level_announcements", True))),
     }
 
     with _connect_db() as conn:
@@ -94,15 +131,16 @@ def update_server_config(guild_id: int, **values: Any) -> None:
             """
             INSERT INTO guild_config (
                 guild_id, log_channel_id, moderation_channel_id, welcome_channel_id,
-                welcome_enabled, welcome_message, prefix
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                welcome_enabled, welcome_message, prefix, level_announcements
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(guild_id) DO UPDATE SET
                 log_channel_id = excluded.log_channel_id,
                 moderation_channel_id = excluded.moderation_channel_id,
                 welcome_channel_id = excluded.welcome_channel_id,
                 welcome_enabled = excluded.welcome_enabled,
                 welcome_message = excluded.welcome_message,
-                prefix = excluded.prefix
+                prefix = excluded.prefix,
+                level_announcements = excluded.level_announcements
             """,
             (
                 payload["guild_id"],
@@ -112,6 +150,7 @@ def update_server_config(guild_id: int, **values: Any) -> None:
                 payload["welcome_enabled"],
                 payload["welcome_message"],
                 payload["prefix"],
+                payload["level_announcements"],
             ),
         )
         conn.commit()
@@ -277,19 +316,37 @@ async def _run_setup_wizard(interaction: discord.Interaction) -> None:
         timeout=120,
     )
     if message_answer is not None and message_answer.lower() not in {"default", "skip", "none"}:
-        current["welcome_message"] = message_answer.strip()
+        if len(message_answer.strip()) > MAX_WELCOME_LENGTH:
+            await channel.send(f"That welcome message is longer than {MAX_WELCOME_LENGTH} characters, so I kept the current one.")
+        else:
+            current["welcome_message"] = message_answer.strip()
 
-    prefix_answer = await _prompt_for_response(
+    question = (
+        f"Q6: What prefix should the bot use for `!v`-style commands? Example: `!`, `?`, or `!v`. "
+        f"Up to {MAX_PREFIX_LENGTH} characters, no spaces. Type `default` to keep `!v`."
+    )
+    for _ in range(3):  # allow a couple of corrections
+        prefix_answer = await _prompt_for_response(interaction.client, channel, interaction.user.id, question, timeout=120)
+        if prefix_answer is None or prefix_answer.lower() in {"default", "skip", "none"}:
+            break
+        problem = prefix_problem(prefix_answer.strip())
+        if problem is None:
+            current["prefix"] = prefix_answer.strip()
+            break
+        question = f"❌ {problem} Try another prefix, or type `skip` to keep `{current['prefix']}`."
+    else:
+        await channel.send(f"I kept the prefix `{current['prefix']}`.")
+
+    announce_answer = await _prompt_for_response(
         interaction.client,
         channel,
         interaction.user.id,
-        "Q6: What prefix should the bot use for `!v`-style commands? Example: `!`, `?`, or `!v`. Type `default` to keep `!v`.",
+        "Q7: Announce level-ups in chat? Reply `yes` or `no`. With `no`, members still gain levels and level roles quietly. Type `skip` to keep the current setting.",
         timeout=120,
     )
-    if prefix_answer is not None and prefix_answer.lower() not in {"default", "skip", "none"}:
-        prefix = prefix_answer.strip()
-        if prefix and prefix.strip() != "":
-            current["prefix"] = prefix
+    announce = _parse_yes_no(announce_answer)
+    if announce is not None:
+        current["level_announcements"] = announce
 
     update_server_config(
         interaction.guild.id,
@@ -299,6 +356,7 @@ async def _run_setup_wizard(interaction: discord.Interaction) -> None:
         welcome_enabled=current["welcome_enabled"],
         welcome_message=current["welcome_message"],
         prefix=current["prefix"],
+        level_announcements=current["level_announcements"],
     )
 
     embed = discord.Embed(
@@ -311,6 +369,7 @@ async def _run_setup_wizard(interaction: discord.Interaction) -> None:
     embed.add_field(name="Welcome channel", value=f"<#{current['welcome_channel_id']}>" if current.get("welcome_channel_id") else "Not set", inline=True)
     embed.add_field(name="Welcome enabled", value="Yes" if current.get("welcome_enabled") else "No", inline=True)
     embed.add_field(name="Prefix", value=current.get("prefix", DEFAULT_PREFIX), inline=True)
+    embed.add_field(name="Level-up messages", value="On" if current.get("level_announcements") else "Off", inline=True)
     await channel.send(embed=embed)
 
 
@@ -346,6 +405,8 @@ def setup(bot: discord.Client, tree: app_commands.CommandTree) -> None:
 __all__ = [
     "DEFAULT_PREFIX",
     "DEFAULT_WELCOME_MESSAGE",
+    "MAX_PREFIX_LENGTH",
+    "prefix_problem",
     "ensure_schema",
     "get_server_config",
     "update_server_config",
