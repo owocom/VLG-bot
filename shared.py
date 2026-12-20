@@ -2,7 +2,11 @@
 shared.py - permission helpers, shared fun content, embed builders and prefix-parsing helpers
 used by bot.py (moved out of it to keep every file short).
 """
+import logging
+import os
 import random
+import re
+import unicodedata
 from datetime import timedelta
 from typing import Optional
 
@@ -36,6 +40,67 @@ PREFIX_HELP = (
     "**Countdown:** `newyear`\n"
     "Music uses slash commands: `/play`, `/queue`, `/skip`, `/stop`, and `/leave`."
 )
+
+
+# ====================== BANNED WORDS (for /say) ======================
+BANNED_WORDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "banned_words.txt")
+_logger = logging.getLogger("vlg_bot")
+
+# Characters people swap in to dodge a filter: 1 -> i, @ -> a, Cyrillic or Greek look-alikes ...
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
+_LOOKALIKES = str.maketrans("аеорсухіѕјԁɡοαειρκν", "aeopcyxisjdgoaeipkv")
+
+
+def _normalize(text: str, leet: bool) -> str:
+    """Lowercase, drop accents and invisible characters, and fold look-alikes to plain letters."""
+    text = unicodedata.normalize("NFKD", text).casefold()
+    text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Mn", "Cf"))
+    text = text.translate(_LOOKALIKES)
+    return text.translate(_LEET) if leet else text
+
+
+def _word_pattern(entry: str) -> "re.Pattern[str]":
+    parts = []
+    for word in entry.split():
+        letters = [re.escape(ch) + "+" for ch in word]          # "niiigger" still matches
+        parts.append(r"[^a-z]{0,3}".join(letters))               # also "n.i.g.g.e.r" and "n i g g e r"
+    return re.compile(r"(?<![a-z])" + r"[^a-z]+".join(parts) + r"[sz]?(?![a-z])")
+
+
+def load_banned_words(path: str = BANNED_WORDS_FILE) -> list:
+    """Compile banned_words.txt. A missing file means no filtering, so it is logged loudly."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        _logger.error("banned_words.txt could not be read, so /say is NOT filtering words")
+        return []
+    patterns = []
+    for number, line in enumerate(lines, 1):
+        entry = line.split("#", 1)[0].strip().lower()
+        if not entry:
+            continue
+        if not re.fullmatch(r"[a-z]+( [a-z]+)*", entry) or len(entry.replace(" ", "")) < 3:
+            _logger.warning("Ignoring line %d of banned_words.txt: use letters and spaces, at least 3 letters", number)
+            continue
+        patterns.append(_word_pattern(entry))
+    return patterns
+
+
+_BANNED_PATTERNS = load_banned_words()
+
+
+def contains_banned_word(text: str) -> bool:
+    # Checked twice: with 1/@/$ read as letters (n1gger), and as typed (nigger!, kys@).
+    views = (_normalize(text, leet=False), _normalize(text, leet=True))
+    return any(pattern.search(view) for pattern in _BANNED_PATTERNS for view in views)
+
+
+def say_problem(text: str) -> Optional[str]:
+    """Why the bot refuses to say this, or None if it is fine."""
+    if contains_banned_word(text):
+        return "❌ I can't say that: it contains a word that isn't allowed."
+    return None
 
 
 # ====================== PURGE (the bot's own messages) ======================

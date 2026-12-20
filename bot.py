@@ -299,7 +299,13 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
             return await deny_admin()
         if not args:
             return await send("❌ **Usage:** `!v say <text>`")
-        return await send(" ".join(args))
+        text = " ".join(args)
+        problem = say_problem(text)
+        if problem:
+            logger.warning("Blocked !v say from user %s in guild %s (banned word)", author.id, guild.id)
+            await send_mod_log(guild, author, "Blocked say (banned word)", author)
+            return await send(problem)
+        return await send(text)
 
     # --- COINFLIP ---
     if command == "coinflip":
@@ -955,6 +961,11 @@ async def setstatus(interaction: discord.Interaction, text: str):
 @app_commands.describe(message="The text you want the bot to say")
 @is_authorized()
 async def say(interaction: discord.Interaction, message: str):
+    problem = say_problem(message)
+    if problem:
+        logger.warning("Blocked /say from user %s in guild %s (banned word)", interaction.user.id, interaction.guild.id)
+        await send_mod_log(interaction.guild, interaction.user, "Blocked say (banned word)", interaction.user)
+        return await interaction.response.send_message(problem, ephemeral=True)
     await interaction.response.send_message("Sending message...", ephemeral=True)
     await interaction.channel.send(message)
 

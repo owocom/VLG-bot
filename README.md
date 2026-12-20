@@ -156,6 +156,7 @@ Losing `/coinflip` gives you a one-minute timeout. Music controls require being 
 - `!inactive <voice_channel_id>` (owner or developers) sets a voice channel to join when idle.
 - `!v purge <1-100>` (Manage Messages) deletes the bot's own latest messages in the channel, looking back through the last 500 messages. Pinned ones are kept, and nobody else's messages are touched.
 - `!v levelmessages [on|off]` shows or changes level-up messages (owner, administrators or developers).
+- `!v say <text>` and `/say` refuse any message containing a word from `banned_words.txt` (one word or phrase per line, restart to reload). Each refusal is posted to the moderation channel without repeating the text.
 - `!setup` and `!forcesync` (developers) re-sync slash commands.
 - `!serverlist` (developers) lists the bot's servers.
 
