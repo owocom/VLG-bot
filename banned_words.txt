@@ -1,0 +1,27 @@
+# Words and phrases that /say and !v say refuse to post.
+# One per line, letters and spaces only, at least 3 letters. Lines starting with # are ignored.
+# Restart the bot after changing this file.
+#
+# Matching ignores capital letters, accents, look-alike characters (n1gger, nіgger),
+# repeated letters (niiigger) and spacing or dots between letters (n.i.g.g.e.r).
+# It only matches whole words, so "Niger" or "classic" are fine. A trailing "s" is
+# covered, other endings are not (add "retarded" separately from "retard").
+
+# slurs
+nigger
+nigga
+faggot
+tranny
+kike
+chink
+spic
+gook
+wetback
+coon
+retard
+retarded
+
+# telling someone to hurt themselves
+kys
+kill yourself
+kill your self

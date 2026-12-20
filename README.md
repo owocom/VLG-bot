@@ -43,7 +43,7 @@ https://discord.com/oauth2/authorize?client_id=1548652504655331409
 3. Copy the bot token. Treat it like a password.
 4. Invite the bot with the `bot` and `applications.commands` scopes.
 
-Give it the permissions for the features you use: View Channels, Send Messages, Embed Links, Add Reactions, Read Message History, Connect, Speak, Manage Roles, Manage Channels, Kick Members, Ban Members and Moderate Members.
+Give it the permissions for the features you use: View Channels, Send Messages, Embed Links, Add Reactions, Read Message History, Connect, Speak, Manage Roles, Manage Channels, Kick Members, Ban Members, Moderate Members. Manage Messages is optional: it makes `/purge` faster.
 
 ### 2. Install
 
@@ -135,9 +135,9 @@ YouTube may ask hosted servers to sign in to prove they are not a bot. Plain sea
 
 | Area | Commands |
 |---|---|
-| Moderation | `/kick` `/ban` `/timeout` `/removetimeout` `/addrole` `/removerole` |
+| Moderation | `/kick` `/ban` `/timeout` `/removetimeout` `/purge` `/addrole` `/removerole` |
 | Server | `/setup` (also `/setup_wizard`, `/server-setup`) `/createcategory` `/createchannel` `/createvoice` `/movechannel` `/say` `/setstatus` (developers only) |
-| Levels | `/level` `/levelroles` `/levelsync` |
+| Levels | `/level` `/levelroles` `/levelsync` `/levelmessages` |
 | Music | `/join` `/leave` `/play` `/pause` `/resume` `/stop` `/skip` `/queue` `/nowplaying` `/volume` `/shuffle` `/loop` `/remove` `/clear` `/replay` |
 | Utility | `/afk` `/afklist` `/avatar` `/whois` `/newyear` |
 | Fun | `/coinflip` `/rate` `/8ball` `/slap` `/roast` `/qna` `/cat` `/dog` `/meme` `/joke` `/fact` `/ship` `/choose` |
@@ -154,6 +154,9 @@ Losing `/coinflip` gives you a one-minute timeout. Music controls require being 
 - `!v leaderboard` (or `!v lb`) shows the top 10 members with their levels and message totals.
 - `!v leaderboard scan` (Manage Server) rebuilds totals from readable message history. It replaces the current totals, so totals can go down if messages or access are gone.
 - `!inactive <voice_channel_id>` (owner or developers) sets a voice channel to join when idle.
+- `!v purge <1-100>` (Manage Messages) deletes the bot's own latest messages in the channel, looking back through the last 500 messages. Pinned ones are kept, and nobody else's messages are touched.
+- `!v levelmessages [on|off]` shows or changes level-up messages (owner, administrators or developers).
+- `!v say <text>` and `/say` refuse any message containing a word from `banned_words.txt` (one word or phrase per line, restart to reload). Each refusal is posted to the moderation channel without repeating the text.
 - `!setup` and `!forcesync` (developers) re-sync slash commands.
 - `!serverlist` (developers) lists the bot's servers.
 

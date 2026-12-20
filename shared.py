@@ -2,7 +2,12 @@
 shared.py - permission helpers, shared fun content, embed builders and prefix-parsing helpers
 used by bot.py (moved out of it to keep every file short).
 """
+import logging
+import os
 import random
+import re
+import unicodedata
+from datetime import timedelta
 from typing import Optional
 
 import discord
@@ -27,7 +32,7 @@ PREFIX_HELP = (
     "`choose <a>, <b>, ...`\n"
     "**Moderation:** `kick @member [reason]`, `ban @member [reason]`, "
     "`timeout @member <minutes> [reason]`, `removetimeout @member`, "
-    "`addrole @member @role`, `removerole @member @role`\n"
+    "`addrole @member @role`, `removerole @member @role`, `purge <1-100>` (deletes my own latest messages)\n"
     "**Developers:** `setstatus <text>`\n"
     "**Server Admin:** `say <text>`, `createcategory <name>`, "
     "`createchannel <name> [category_id]`, `createvoice <name> [category_id]`, "
@@ -35,6 +40,123 @@ PREFIX_HELP = (
     "**Countdown:** `newyear`\n"
     "Music uses slash commands: `/play`, `/queue`, `/skip`, `/stop`, and `/leave`."
 )
+
+
+# ====================== BANNED WORDS (for /say) ======================
+BANNED_WORDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "banned_words.txt")
+_logger = logging.getLogger("vlg_bot")
+
+# Characters people swap in to dodge a filter: 1 -> i, @ -> a, Cyrillic or Greek look-alikes ...
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
+_LOOKALIKES = str.maketrans("аеорсухіѕјԁɡοαειρκν", "aeopcyxisjdgoaeipkv")
+
+
+def _normalize(text: str, leet: bool) -> str:
+    """Lowercase, drop accents and invisible characters, and fold look-alikes to plain letters."""
+    text = unicodedata.normalize("NFKD", text).casefold()
+    text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Mn", "Cf"))
+    text = text.translate(_LOOKALIKES)
+    return text.translate(_LEET) if leet else text
+
+
+def _word_pattern(entry: str) -> "re.Pattern[str]":
+    parts = []
+    for word in entry.split():
+        letters = [re.escape(ch) + "+" for ch in word]          # "niiigger" still matches
+        parts.append(r"[^a-z]{0,3}".join(letters))               # also "n.i.g.g.e.r" and "n i g g e r"
+    return re.compile(r"(?<![a-z])" + r"[^a-z]+".join(parts) + r"[sz]?(?![a-z])")
+
+
+def load_banned_words(path: str = BANNED_WORDS_FILE) -> list:
+    """Compile banned_words.txt. A missing file means no filtering, so it is logged loudly."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        _logger.error("banned_words.txt could not be read, so /say is NOT filtering words")
+        return []
+    patterns = []
+    for number, line in enumerate(lines, 1):
+        entry = line.split("#", 1)[0].strip().lower()
+        if not entry:
+            continue
+        if not re.fullmatch(r"[a-z]+( [a-z]+)*", entry) or len(entry.replace(" ", "")) < 3:
+            _logger.warning("Ignoring line %d of banned_words.txt: use letters and spaces, at least 3 letters", number)
+            continue
+        patterns.append(_word_pattern(entry))
+    return patterns
+
+
+_BANNED_PATTERNS = load_banned_words()
+
+
+def contains_banned_word(text: str) -> bool:
+    # Checked twice: with 1/@/$ read as letters (n1gger), and as typed (nigger!, kys@).
+    views = (_normalize(text, leet=False), _normalize(text, leet=True))
+    return any(pattern.search(view) for pattern in _BANNED_PATTERNS for view in views)
+
+
+def say_problem(text: str) -> Optional[str]:
+    """Why the bot refuses to say this, or None if it is fine."""
+    if contains_banned_word(text):
+        return "❌ I can't say that: it contains a word that isn't allowed."
+    return None
+
+
+# ====================== PURGE (the bot's own messages) ======================
+PURGE_MAX = 100
+PURGE_SCAN = 500  # how many recent messages to look through for the bot's own
+
+
+async def purge_messages(channel, amount: int):
+    """Delete the bot's own newest messages in a channel, never anyone else's.
+
+    Pinned messages are kept. With Manage Messages the bot deletes recent ones in bulk
+    (faster); without it, or for messages older than 14 days, it deletes them one by one.
+    Returns (number deleted, problem text or None).
+    """
+    if not hasattr(channel, "history"):
+        return 0, "❌ I can't delete messages in this kind of channel."
+    me = channel.guild.me
+    perms = channel.permissions_for(me)
+    if not perms.read_message_history:
+        return 0, "❌ I need the `Read Message History` permission in this channel."
+
+    deleted = 0
+    try:
+        mine = []
+        async for message in channel.history(limit=PURGE_SCAN):
+            if message.author.id == me.id and not message.pinned:
+                mine.append(message)
+                if len(mine) == amount:
+                    break
+
+        remaining = mine
+        if perms.manage_messages:
+            cutoff = discord.utils.utcnow() - timedelta(days=14) + timedelta(minutes=5)
+            recent = [m for m in mine if m.created_at > cutoff]
+            if len(recent) >= 2:
+                await channel.delete_messages(recent)
+                deleted += len(recent)
+                remaining = [m for m in mine if m not in recent]
+        for message in remaining:
+            try:
+                await message.delete()
+                deleted += 1
+            except discord.NotFound:  # someone else removed it first
+                pass
+    except discord.Forbidden:
+        return deleted, "❌ I'm not allowed to delete messages here."
+    except discord.HTTPException:
+        return deleted, "❌ Discord refused the delete request. Try a smaller number."
+    return deleted, None
+
+
+def purge_summary(deleted: int, amount: int) -> str:
+    text = f"🧹 Deleted **{deleted}** of my own message{'s' if deleted != 1 else ''}."
+    if deleted < amount:
+        text += f" That's all I could find in the last {PURGE_SCAN} messages here (pinned ones are kept)."
+    return text
 
 
 def build_prefix_help() -> str:
