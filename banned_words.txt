@@ -27,6 +27,20 @@ nazi
 retard
 retarded
 
+# targeted insults
+whore
+slut
+skank
+cunt
+twat
+prick
+douchebag
+dumbass
+jackass
+shithead
+shitbag
+dipshit
+
 # sexual violence
 rape
 rapist
@@ -35,14 +49,29 @@ rapist
 fuck
 fucking
 fucker
+fucked
+fuckwit
 motherfucker
+motherfucking
 shit
+shitty
 bitch
 bastard
 asshole
 cock
 cocksucker
 dick
+
+# threats and harassment
+kill you
+i will kill you
+ill kill you
+you deserve to die
+you should die
+hope you die
+wish you were dead
+nobody likes you
+you are worthless
 
 # telling someone to hurt themselves
 kys
@@ -54,5 +83,8 @@ kill me
 go die
 end yourself
 end your life
+unalive yourself
+go unalive yourself
+go hurt yourself
 hang yourself
 shoot yourself
