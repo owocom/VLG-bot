@@ -9,7 +9,7 @@ A Discord bot for moderation, levels, music, fun commands and Gemini-powered rep
 https://telegra.ph/VLG-Privacy-Policy-12-11 & 
 https://telegra.ph/VLG-Terms-of-Service-12-11 
 
-# add the discord bot to your discord server.
+## Add the Original Bot
 https://discord.com/oauth2/authorize?client_id=1548652504655331409
 
 ## Contents
