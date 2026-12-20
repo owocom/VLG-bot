@@ -64,7 +64,7 @@ def _word_pattern(entry: str) -> "re.Pattern[str]":
     for word in entry.split():
         letters = [re.escape(ch) + "+" for ch in word]          # "niiigger" still matches
         parts.append(r"[^a-z]*".join(letters))                 # also "n.i.g.g.e.r" and "n i g g e r"
-    return re.compile(r"(?<![a-z])" + r"[^a-z]+".join(parts) + r"[sz]?(?![a-z])")
+    return re.compile(r"[^a-z]+".join(parts) + r"[sz]?")
 
 
 def load_banned_words(path: str = BANNED_WORDS_FILE) -> list:

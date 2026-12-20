@@ -4,8 +4,8 @@
 #
 # Matching ignores capital letters, accents, look-alike characters (n1gger, nіgger),
 # repeated letters (niiigger) and spacing or dots between letters (n.i.g.g.e.r).
-# It only matches whole words, so "Niger" or "classic" are fine. A trailing "s" is
-# covered, other endings are not (add "retarded" separately from "retard").
+# A listed term matches anywhere, including inside another word. This catches more
+# evasions but can also block harmless words containing a listed term (e.g. "therapist").
 
 # slurs
 nigger
