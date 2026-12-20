@@ -3,6 +3,7 @@ shared.py - permission helpers, shared fun content, embed builders and prefix-pa
 used by bot.py (moved out of it to keep every file short).
 """
 import random
+from datetime import timedelta
 from typing import Optional
 
 import discord
@@ -27,7 +28,7 @@ PREFIX_HELP = (
     "`choose <a>, <b>, ...`\n"
     "**Moderation:** `kick @member [reason]`, `ban @member [reason]`, "
     "`timeout @member <minutes> [reason]`, `removetimeout @member`, "
-    "`addrole @member @role`, `removerole @member @role`\n"
+    "`addrole @member @role`, `removerole @member @role`, `purge <1-100>`\n"
     "**Developers:** `setstatus <text>`\n"
     "**Server Admin:** `say <text>`, `createcategory <name>`, "
     "`createchannel <name> [category_id]`, `createvoice <name> [category_id]`, "
@@ -35,6 +36,44 @@ PREFIX_HELP = (
     "**Countdown:** `newyear`\n"
     "Music uses slash commands: `/play`, `/queue`, `/skip`, `/stop`, and `/leave`."
 )
+
+
+# ====================== PURGE ======================
+PURGE_MAX = 100
+
+
+async def purge_messages(channel, amount: int, before: Optional[discord.Message] = None):
+    """Delete up to `amount` of the newest messages in a channel.
+
+    Pinned messages are kept, and so are messages older than 14 days, which Discord
+    can't bulk delete (deleting them one by one would take minutes).
+    Returns (number deleted, problem text or None).
+    """
+    if not hasattr(channel, "purge"):
+        return 0, "❌ I can't delete messages in this kind of channel."
+    perms = channel.permissions_for(channel.guild.me)
+    if not (perms.manage_messages and perms.read_message_history):
+        return 0, "❌ I need the `Manage Messages` and `Read Message History` permissions in this channel."
+
+    cutoff = discord.utils.utcnow() - timedelta(days=14) + timedelta(minutes=5)
+    try:
+        deleted = await channel.purge(
+            limit=amount,
+            before=before,
+            check=lambda m: not m.pinned and m.created_at > cutoff,
+        )
+    except discord.Forbidden:
+        return 0, "❌ I'm not allowed to delete messages here."
+    except discord.HTTPException:
+        return 0, "❌ Discord refused the delete request. Try a smaller number."
+    return len(deleted), None
+
+
+def purge_summary(deleted: int, amount: int) -> str:
+    text = f"🧹 Deleted **{deleted}** message{'s' if deleted != 1 else ''}."
+    if deleted < amount:
+        text += " Pinned messages and ones older than 14 days are kept."
+    return text
 
 
 def build_prefix_help() -> str:

@@ -8,9 +8,9 @@ Terms of Service: https://telegra.ph/VLG-Terms-of-Service-12-11
 Your replies are generated with Google's Gemini.
 
 ## What the bot can do
-- Levels: chatting earns XP. `/level`, `/levelroles`, `/levelsync`, and `!v leaderboard`.
+- Levels: chatting earns XP. `/level`, `/levelroles`, `/levelsync`, `/levelmessages` (turns level-up messages on or off), and `!v leaderboard`.
 - Music: `/play` (search terms use SoundCloud; SoundCloud and YouTube links work), `/queue`, `/skip`, `/pause`, `/resume`, `/stop`, `/leave`, `/volume`, `/loop`, `/shuffle`.
-- Moderation: `/kick`, `/ban`, `/timeout`, `/removetimeout`, `/addrole`, `/removerole`.
+- Moderation: `/kick`, `/ban`, `/timeout`, `/removetimeout`, `/purge` (deletes the latest 1-100 messages), `/addrole`, `/removerole`.
 - Server: `/setup` for the log, moderation and welcome channels, a one-symbol custom prefix such as `!` or `?` and turning level-up messages on or off.
 - Fun: `/coinflip` (losing gives a 1-minute timeout), `/rate`, `/8ball`, `/slap`, `/roast`, `/qna`, `/cat`, `/dog`, `/meme`, `/joke`, `/fact`, `/ship`, `/choose`.
 - Utility: `/afk`, `/afklist`, `/avatar`, `/whois`, `/newyear`.

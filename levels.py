@@ -6,7 +6,7 @@ Levels come from the XP fun.py stores: one per message, at most once a minute. L
 """
 import logging
 import re
-from typing import Optional
+from typing import Literal, Optional
 
 import discord
 from discord import app_commands
@@ -32,7 +32,7 @@ _syncing = set()  # guild IDs with a role sync in progress
 
 PREFIX_HELP = (
     "**📈 Levels (`!v`)**\n"
-    "`level [@member]`, `levelroles`, `levelsync` (managers)"
+    "`level [@member]`, `levelroles`, `levelsync` (managers), `levelmessages [on|off]` (admins)"
 )
 
 
@@ -200,6 +200,18 @@ async def sync_guild(guild: discord.Guild) -> str:
         _syncing.discard(guild.id)
 
 
+def level_messages_reply(guild_id: int, state: Optional[str]) -> str:
+    """Show or change whether level-up messages are posted. `state` is "on", "off" or None."""
+    from server_setup import get_server_config, set_level_announcements  # avoids a circular import
+    if state is None:
+        current = "on" if get_server_config(guild_id)["level_announcements"] else "off"
+        return f"Level-up messages are **{current}**. Admins can change this with `levelmessages on` or `off`."
+    set_level_announcements(guild_id, state == "on")
+    if state == "on":
+        return "✅ Level-up messages are now **on**."
+    return "✅ Level-up messages are now **off**. Members still gain levels and level roles quietly."
+
+
 def can_sync(member: discord.Member, privileged: bool) -> bool:
     return privileged or member.guild_permissions.manage_roles
 
@@ -225,6 +237,16 @@ async def handle_prefix(message: discord.Message, command: str, args: list, priv
         await send(embed=level_roles_embed(message.guild))
         return True
 
+    if command == "levelmessages":
+        state = args[0].lower() if args else None
+        if state not in (None, "on", "off") or len(args) > 1:
+            await send("❌ **Usage:** `!v levelmessages [on|off]`")
+        elif state is not None and not privileged:
+            await send("❌ **Access Denied:** Only the server owner, an administrator or a developer can change this.")
+        else:
+            await send(level_messages_reply(message.guild.id, state))
+        return True
+
     if command == "levelsync":
         if not can_sync(message.author, privileged):
             await send("❌ **Access Denied:** You need the `Manage Roles` permission.")
@@ -248,6 +270,16 @@ def setup(tree: app_commands.CommandTree, is_privileged):
     @app_commands.guild_only()
     async def levelroles(interaction: discord.Interaction):
         await interaction.response.send_message(embed=level_roles_embed(interaction.guild))
+
+    @tree.command(name="levelmessages", description="Turn level-up messages on or off in this server")
+    @app_commands.describe(state="on or off (leave empty to see the current setting)")
+    @app_commands.guild_only()
+    async def levelmessages(interaction: discord.Interaction, state: Optional[Literal["on", "off"]] = None):
+        if state is not None and not is_privileged(interaction.user, interaction.guild):
+            return await interaction.response.send_message(
+                "❌ **Access Denied:** Only the server owner, an administrator or a developer can change this.",
+                ephemeral=True)
+        await interaction.response.send_message(level_messages_reply(interaction.guild.id, state), ephemeral=True)
 
     @tree.command(name="levelsync", description="Give everyone the level roles they have earned")
     @app_commands.guild_only()

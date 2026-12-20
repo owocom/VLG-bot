@@ -162,6 +162,11 @@ def update_server_config(guild_id: int, **values: Any) -> None:
     _config_cache.pop(guild_id, None)
 
 
+def set_level_announcements(guild_id: int, enabled: bool) -> None:
+    """Turn level-up messages on or off without touching the other settings."""
+    update_server_config(guild_id, **{**get_server_config(guild_id), "level_announcements": enabled})
+
+
 def _parse_channel_token(guild: discord.Guild, value: str) -> discord.abc.GuildChannel | None:
     text = value.strip()
     if not text or text.lower() in {"skip", "none", "cancel"}:
@@ -414,6 +419,7 @@ __all__ = [
     "ensure_schema",
     "get_server_config",
     "update_server_config",
+    "set_level_announcements",
     "handle_member_join",
     "setup",
 ]

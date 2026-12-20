@@ -135,14 +135,14 @@ def get_log_channel(guild: Optional[discord.Guild]):
 
 
 async def send_mod_log(guild: discord.Guild, actor: discord.abc.User, action: str,
-                       target: discord.abc.User, reason: Optional[str] = None):
+                       target, reason: Optional[str] = None, label: str = "Member"):
     """Post a moderation action to the channel chosen in /setup, if any."""
     channel_id = server_setup.get_server_config(guild.id)["moderation_channel_id"]
     channel = guild.get_channel(channel_id) if channel_id else None
     if not isinstance(channel, discord.TextChannel):
         return
     embed = discord.Embed(title=f"Moderation: {action}", color=discord.Color.orange())
-    embed.add_field(name="Member", value=f"{target.mention} (`{target.id}`)", inline=False)
+    embed.add_field(name=label, value=f"{target.mention} (`{target.id}`)", inline=False)
     embed.add_field(name="Moderator", value=actor.mention, inline=False)
     if reason:
         embed.add_field(name="Reason", value=truncate_text(reason), inline=False)
@@ -432,6 +432,24 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
             return await send(f"Timeout removed from {member}.")
         except discord.Forbidden:
             return await send("I don't have permission to remove the timeout.")
+
+    # --- PURGE ---
+    if command == "purge":
+        channel = message.channel
+        if not (is_authorized_user(author, guild) or channel.permissions_for(author).manage_messages):
+            return await deny_perm("Manage Messages")
+        if len(args) != 1 or not (args[0].isascii() and args[0].isdigit()) or not 1 <= int(args[0]) <= PURGE_MAX:
+            return await send(f"❌ **Usage:** `!v purge <1-{PURGE_MAX}>`")
+        amount = int(args[0])
+        deleted, problem = await purge_messages(channel, amount, before=message)
+        if problem:
+            return await send(problem, delete_after=10)
+        try:
+            await message.delete()  # the command itself
+        except discord.HTTPException:
+            pass
+        await send_mod_log(guild, author, f"Purge ({deleted} messages)", channel, label="Channel")
+        return await send(purge_summary(deleted, amount), delete_after=5)
 
     # --- ADD ROLE / REMOVE ROLE ---
     if command in ("addrole", "removerole"):
@@ -1111,6 +1129,20 @@ async def removetimeout(interaction: discord.Interaction, member: discord.Member
         await send_mod_log(interaction.guild, interaction.user, "Timeout removed", member)
     except discord.Forbidden:
         await interaction.response.send_message("I don't have permission to remove the timeout.", ephemeral=True)
+
+
+@tree.command(name="purge", description="Delete the most recent messages in this channel")
+@app_commands.guild_only()
+@app_commands.describe(amount=f"How many of the latest messages to delete (1-{PURGE_MAX})")
+@dev_or_permissions(manage_messages=True)
+async def purge(interaction: discord.Interaction, amount: app_commands.Range[int, 1, PURGE_MAX]):
+    await interaction.response.defer(ephemeral=True)  # deleting can take a few seconds
+    deleted, problem = await purge_messages(interaction.channel, amount)
+    if problem:
+        return await interaction.followup.send(problem, ephemeral=True)
+    await interaction.followup.send(purge_summary(deleted, amount), ephemeral=True)
+    await send_mod_log(interaction.guild, interaction.user, f"Purge ({deleted} messages)",
+                       interaction.channel, label="Channel")
 
 
 @tree.command(name="addrole", description="Give a role to a member")
