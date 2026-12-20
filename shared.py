@@ -28,7 +28,7 @@ PREFIX_HELP = (
     "`choose <a>, <b>, ...`\n"
     "**Moderation:** `kick @member [reason]`, `ban @member [reason]`, "
     "`timeout @member <minutes> [reason]`, `removetimeout @member`, "
-    "`addrole @member @role`, `removerole @member @role`, `purge <1-100>`\n"
+    "`addrole @member @role`, `removerole @member @role`, `purge <1-100>` (deletes my own latest messages)\n"
     "**Developers:** `setstatus <text>`\n"
     "**Server Admin:** `say <text>`, `createcategory <name>`, "
     "`createchannel <name> [category_id]`, `createvoice <name> [category_id]`, "
@@ -38,41 +38,59 @@ PREFIX_HELP = (
 )
 
 
-# ====================== PURGE ======================
+# ====================== PURGE (the bot's own messages) ======================
 PURGE_MAX = 100
+PURGE_SCAN = 500  # how many recent messages to look through for the bot's own
 
 
-async def purge_messages(channel, amount: int, before: Optional[discord.Message] = None):
-    """Delete up to `amount` of the newest messages in a channel.
+async def purge_messages(channel, amount: int):
+    """Delete the bot's own newest messages in a channel, never anyone else's.
 
-    Pinned messages are kept, and so are messages older than 14 days, which Discord
-    can't bulk delete (deleting them one by one would take minutes).
+    Pinned messages are kept. With Manage Messages the bot deletes recent ones in bulk
+    (faster); without it, or for messages older than 14 days, it deletes them one by one.
     Returns (number deleted, problem text or None).
     """
-    if not hasattr(channel, "purge"):
+    if not hasattr(channel, "history"):
         return 0, "❌ I can't delete messages in this kind of channel."
-    perms = channel.permissions_for(channel.guild.me)
-    if not (perms.manage_messages and perms.read_message_history):
-        return 0, "❌ I need the `Manage Messages` and `Read Message History` permissions in this channel."
+    me = channel.guild.me
+    perms = channel.permissions_for(me)
+    if not perms.read_message_history:
+        return 0, "❌ I need the `Read Message History` permission in this channel."
 
-    cutoff = discord.utils.utcnow() - timedelta(days=14) + timedelta(minutes=5)
+    deleted = 0
     try:
-        deleted = await channel.purge(
-            limit=amount,
-            before=before,
-            check=lambda m: not m.pinned and m.created_at > cutoff,
-        )
+        mine = []
+        async for message in channel.history(limit=PURGE_SCAN):
+            if message.author.id == me.id and not message.pinned:
+                mine.append(message)
+                if len(mine) == amount:
+                    break
+
+        remaining = mine
+        if perms.manage_messages:
+            cutoff = discord.utils.utcnow() - timedelta(days=14) + timedelta(minutes=5)
+            recent = [m for m in mine if m.created_at > cutoff]
+            if len(recent) >= 2:
+                await channel.delete_messages(recent)
+                deleted += len(recent)
+                remaining = [m for m in mine if m not in recent]
+        for message in remaining:
+            try:
+                await message.delete()
+                deleted += 1
+            except discord.NotFound:  # someone else removed it first
+                pass
     except discord.Forbidden:
-        return 0, "❌ I'm not allowed to delete messages here."
+        return deleted, "❌ I'm not allowed to delete messages here."
     except discord.HTTPException:
-        return 0, "❌ Discord refused the delete request. Try a smaller number."
-    return len(deleted), None
+        return deleted, "❌ Discord refused the delete request. Try a smaller number."
+    return deleted, None
 
 
 def purge_summary(deleted: int, amount: int) -> str:
-    text = f"🧹 Deleted **{deleted}** message{'s' if deleted != 1 else ''}."
+    text = f"🧹 Deleted **{deleted}** of my own message{'s' if deleted != 1 else ''}."
     if deleted < amount:
-        text += " Pinned messages and ones older than 14 days are kept."
+        text += f" That's all I could find in the last {PURGE_SCAN} messages here (pinned ones are kept)."
     return text
 
 

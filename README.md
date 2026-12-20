@@ -43,7 +43,7 @@ https://discord.com/oauth2/authorize?client_id=1548652504655331409
 3. Copy the bot token. Treat it like a password.
 4. Invite the bot with the `bot` and `applications.commands` scopes.
 
-Give it the permissions for the features you use: View Channels, Send Messages, Embed Links, Add Reactions, Read Message History, Connect, Speak, Manage Roles, Manage Channels, Kick Members, Ban Members, Moderate Members and Manage Messages (for `/purge`).
+Give it the permissions for the features you use: View Channels, Send Messages, Embed Links, Add Reactions, Read Message History, Connect, Speak, Manage Roles, Manage Channels, Kick Members, Ban Members, Moderate Members. Manage Messages is optional: it makes `/purge` faster.
 
 ### 2. Install
 
@@ -154,7 +154,7 @@ Losing `/coinflip` gives you a one-minute timeout. Music controls require being 
 - `!v leaderboard` (or `!v lb`) shows the top 10 members with their levels and message totals.
 - `!v leaderboard scan` (Manage Server) rebuilds totals from readable message history. It replaces the current totals, so totals can go down if messages or access are gone.
 - `!inactive <voice_channel_id>` (owner or developers) sets a voice channel to join when idle.
-- `!v purge <1-100>` (Manage Messages) deletes the latest messages in the channel. It keeps pinned messages and ones older than 14 days, which Discord can't bulk delete.
+- `!v purge <1-100>` (Manage Messages) deletes the bot's own latest messages in the channel, looking back through the last 500 messages. Pinned ones are kept, and nobody else's messages are touched.
 - `!v levelmessages [on|off]` shows or changes level-up messages (owner, administrators or developers).
 - `!setup` and `!forcesync` (developers) re-sync slash commands.
 - `!serverlist` (developers) lists the bot's servers.

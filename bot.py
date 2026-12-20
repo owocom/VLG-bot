@@ -439,17 +439,12 @@ async def handle_prefix_command(message: discord.Message, command: str, args: li
         if not (is_authorized_user(author, guild) or channel.permissions_for(author).manage_messages):
             return await deny_perm("Manage Messages")
         if len(args) != 1 or not (args[0].isascii() and args[0].isdigit()) or not 1 <= int(args[0]) <= PURGE_MAX:
-            return await send(f"❌ **Usage:** `!v purge <1-{PURGE_MAX}>`")
+            return await send(f"❌ **Usage:** `!v purge <1-{PURGE_MAX}>` (deletes my own latest messages)")
         amount = int(args[0])
-        deleted, problem = await purge_messages(channel, amount, before=message)
-        if problem:
-            return await send(problem, delete_after=10)
-        try:
-            await message.delete()  # the command itself
-        except discord.HTTPException:
-            pass
-        await send_mod_log(guild, author, f"Purge ({deleted} messages)", channel, label="Channel")
-        return await send(purge_summary(deleted, amount), delete_after=5)
+        deleted, problem = await purge_messages(channel, amount)
+        if deleted:
+            await send_mod_log(guild, author, f"Purge ({deleted} of the bot's messages)", channel, label="Channel")
+        return await send(problem or purge_summary(deleted, amount), delete_after=10)
 
     # --- ADD ROLE / REMOVE ROLE ---
     if command in ("addrole", "removerole"):
@@ -1131,18 +1126,17 @@ async def removetimeout(interaction: discord.Interaction, member: discord.Member
         await interaction.response.send_message("I don't have permission to remove the timeout.", ephemeral=True)
 
 
-@tree.command(name="purge", description="Delete the most recent messages in this channel")
+@tree.command(name="purge", description="Delete the bot's own most recent messages in this channel")
 @app_commands.guild_only()
-@app_commands.describe(amount=f"How many of the latest messages to delete (1-{PURGE_MAX})")
+@app_commands.describe(amount=f"How many of my latest messages to delete (1-{PURGE_MAX})")
 @dev_or_permissions(manage_messages=True)
 async def purge(interaction: discord.Interaction, amount: app_commands.Range[int, 1, PURGE_MAX]):
     await interaction.response.defer(ephemeral=True)  # deleting can take a few seconds
     deleted, problem = await purge_messages(interaction.channel, amount)
-    if problem:
-        return await interaction.followup.send(problem, ephemeral=True)
-    await interaction.followup.send(purge_summary(deleted, amount), ephemeral=True)
-    await send_mod_log(interaction.guild, interaction.user, f"Purge ({deleted} messages)",
-                       interaction.channel, label="Channel")
+    await interaction.followup.send(problem or purge_summary(deleted, amount), ephemeral=True)
+    if deleted:
+        await send_mod_log(interaction.guild, interaction.user, f"Purge ({deleted} of the bot's messages)",
+                           interaction.channel, label="Channel")
 
 
 @tree.command(name="addrole", description="Give a role to a member")
