@@ -11,6 +11,7 @@
 nigger
 nigga
 faggot
+fag
 tranny
 kike
 chink
@@ -18,10 +19,40 @@ spic
 gook
 wetback
 coon
+dyke
+beaner
+towelhead
+paki
+nazi
 retard
 retarded
 
+# sexual violence
+rape
+rapist
+
+# severe profanity
+fuck
+fucking
+fucker
+motherfucker
+shit
+bitch
+bastard
+asshole
+cock
+cocksucker
+dick
+
 # telling someone to hurt themselves
 kys
+kms
 kill yourself
 kill your self
+kill myself
+kill me
+go die
+end yourself
+end your life
+hang yourself
+shoot yourself
