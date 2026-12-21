@@ -138,7 +138,7 @@ If YouTube requires cookies, export a fresh `cookies.txt` in Netscape format and
 
 | Area | Commands |
 |---|---|
-| Moderation | `/kick` `/ban` `/timeout` `/removetimeout` `/purge` `/addrole` `/removerole` |
+| Moderation | `/warn` `/warnings` `/clearwarnings` `/kick` `/ban` `/timeout` `/removetimeout` `/purge` `/addrole` `/removerole` |
 | Server | `/setup` (also `/setup_wizard`, `/server-setup`) `/createcategory` `/createchannel` `/createvoice` `/movechannel` `/say` `/setstatus` (developers only) |
 | Levels | `/level` `/levelroles` `/levelsync` `/levelmessages` |
 | Music | `/join` `/leave` `/play` `/pause` `/resume` `/stop` `/skip` `/queue` `/nowplaying` `/volume` `/shuffle` `/loop` `/remove` `/clear` `/replay` |
@@ -147,6 +147,8 @@ If YouTube requires cookies, export a fresh `cookies.txt` in Netscape format and
 | AI memory | `/ai-memory-forget` `/ai-memory-clear` |
 
 Each member can get one AI reply every 10 seconds per server, and one `/play` adds at most 50 playlist tracks.
+
+Warnings are kept in memory and reset when the bot restarts.
 
 Losing `/coinflip` gives you a one-minute timeout. Music controls require being in the bot's voice channel (administrators are exempt).
 
