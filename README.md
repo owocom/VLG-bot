@@ -68,6 +68,7 @@ Fill in `.env`. Variables already set by a host take priority over the file.
 | `GEMINI_API_KEY` | No | Enables AI replies. Read [AI replies](#ai-replies-gemini) first |
 | `GEMINI_MODEL` | No | Model ID (default `gemini-3.1-flash-lite`) |
 | `AI_PERSONALITY` | No | Replaces the default AI personality |
+| `YTDLP_COOKIES_FILE` | No | Path to a host secret file containing Netscape-format YouTube cookies |
 | `LOG_GUILD_ID` | No | Server whose log channel receives technical logs |
 | `LOG_LEVEL` | No | For example `INFO` or `DEBUG` |
 | `DB_PATH` | No | Database file (default `bot.db` next to `bot.py`) |
@@ -128,6 +129,8 @@ A Compute Engine VM running the Docker commands above works like any other serve
 ### YouTube on hosted servers
 
 YouTube may ask hosted servers to sign in to prove they are not a bot. Plain search terms in `/play` use SoundCloud. `/play` only accepts SoundCloud and YouTube links.
+
+If YouTube requires cookies, export a fresh `cookies.txt` in Netscape format and add it to your host as a secret file. Set `YTDLP_COOKIES_FILE` to that file's path; the bot can also read Render's `/etc/secrets/cookies.txt` automatically or a local `cookies.txt`. Never commit or share the cookie file.
 
 ## Commands
 
