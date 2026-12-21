@@ -62,19 +62,23 @@ YTDL_OPTIONS = {
     # By default yt-dlp prefers the Opus codec over bitrate, which on SoundCloud
     # picks a 64 kbps stream over the 128 kbps MP3. Rank by bitrate first.
     "format_sort": ["abr", "asr", "proto"],
+    "format_sort_force": True,
     "quiet": True,
     "no_warnings": True,
     "source_address": "0.0.0.0",
 }
 
-# Cookies: Render Secret Files live in /etc/secrets (read-only), so copy the
-# file somewhere writable first. A local cookies.txt also works.
+# Hosts can provide a secret-file path directly. Render Secret Files live in
+# /etc/secrets (read-only), which yt-dlp can read without copying.
+COOKIE_FILE = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
 COOKIE_SRC = "/etc/secrets/cookies.txt"
-COOKIE_DST = "/tmp/cookies.txt"
-if os.path.exists(COOKIE_SRC):
-    shutil.copy(COOKIE_SRC, COOKIE_DST)
-    YTDL_OPTIONS["cookiefile"] = COOKIE_DST
-elif os.path.exists("cookies.txt"):
+if COOKIE_FILE and os.path.isfile(COOKIE_FILE):
+    YTDL_OPTIONS["cookiefile"] = COOKIE_FILE
+elif COOKIE_FILE:
+    log.warning("YTDLP_COOKIES_FILE does not point to a readable file")
+elif os.path.isfile(COOKIE_SRC):
+    YTDL_OPTIONS["cookiefile"] = COOKIE_SRC
+elif os.path.isfile("cookies.txt"):
     YTDL_OPTIONS["cookiefile"] = "cookies.txt"
 
 
@@ -340,6 +344,29 @@ async def fetch_track(query: str, requester: discord.Member) -> Track:
         page_url=data.get("webpage_url") or search,
         stream_url=data["url"],
         duration=data.get("duration") or 0,
+        requester=requester,
+    )
+
+
+async def track_from_info(info: dict, requester: discord.Member,
+                          fallback_url: str) -> Track:
+    """Build a playable track, resolving incomplete playlist entries as needed."""
+    page_url = info.get("webpage_url") or info.get("original_url") or fallback_url
+    stream_url = info.get("url")
+    if (not stream_url or stream_url == page_url
+            or urlsplit(stream_url).scheme not in {"http", "https"}):
+        info = await extract(page_url, allow_playlist=False)
+        if "entries" in info:
+            info = next((entry for entry in info["entries"] if entry), {})
+        stream_url = info.get("url")
+    if not stream_url:
+        raise ValueError("No playable audio stream was found.")
+
+    return Track(
+        title=info.get("title") or "Unknown title",
+        page_url=info.get("webpage_url") or page_url,
+        stream_url=stream_url,
+        duration=info.get("duration") or 0,
         requester=requester,
     )
 
@@ -702,6 +729,38 @@ async def play(interaction: discord.Interaction, query: str):
         await interaction.followup.send(BUSY_MESSAGE, ephemeral=True)
         return
 
+    # Anything that isn't a link is treated as a SoundCloud search
+    try:
+        data = await extract(query if is_url else f"scsearch1:{query}",
+                             allow_playlist=True)
+        if not is_url:
+            results = [e for e in data.get("entries") or [] if e]
+            if not results:
+                raise ValueError("No results found.")
+            data = results[0]
+    except Exception as e:
+        log.exception("Could not look up %r", query)
+        await interaction.followup.send(
+            f"❌ Couldn't find playable audio: {friendly_error(e)}", ephemeral=True)
+        return
+
+    is_playlist = "entries" in data
+    raw_entries = [entry for entry in (data.get("entries") or [data]) if entry]
+    valid_tracks = []
+    skipped = 0
+    for entry in raw_entries[:MAX_PLAYLIST_TRACKS]:
+        try:
+            valid_tracks.append(
+                await track_from_info(entry, interaction.user, query))
+        except Exception as e:
+            skipped += 1
+            log.warning("Skipping unplayable /play entry from %r: %s", query, e)
+
+    if not valid_tracks:
+        await interaction.followup.send(
+            "❌ No playable audio tracks were found for that request.", ephemeral=True)
+        return
+
     try:
         # A dead voice client would accept songs but never play them
         if vc is not None and not vc.is_connected():
@@ -714,70 +773,31 @@ async def play(interaction: discord.Interaction, query: str):
     except Exception as e:
         log.exception("Could not join voice channel")
         await interaction.followup.send(
-            f"❌ Could not join voice channel: {str(e) or type(e).__name__}")
+            f"❌ Could not join voice channel: {str(e) or type(e).__name__}",
+            ephemeral=True)
         return
 
     player = get_player(interaction.guild.id)
     player.text_channel = interaction.channel
+    first_position = len(player.queue) + (1 if player.current else 0) + 1
+    player.queue.extend(valid_tracks)
 
-    # Anything that isn't a link is treated as a SoundCloud search
-    try:
-        data = await extract(query if is_url else f"scsearch1:{query}",
-                             allow_playlist=True)
-        if not is_url:
-            results = [e for e in data.get("entries") or [] if e]
-            if not results:
-                raise ValueError("No results found.")
-            data = results[0]
-    except Exception as e:
-        log.exception("Could not look up %r", query)
-        await interaction.followup.send(f"❌ Couldn't parse destination link: {friendly_error(e)}")
-        return
-
-    # Check if the pulled result is an entries array collection (Profile Page / Playlist)
-    if "entries" in data:
-        raw_entries = list(data["entries"])
-        valid_tracks = []
-
-        for entry in raw_entries:
-            if not entry:
-                continue
-            track_item = Track(
-                title=entry.get("title", "Unknown title"),
-                page_url=entry.get("webpage_url") or query,
-                stream_url=entry["url"],
-                duration=entry.get("duration") or 0,
-                requester=interaction.user,
-            )
-            player.queue.append(track_item)
-            valid_tracks.append(track_item)
-
-        if not valid_tracks:
-            await interaction.followup.send("❌ No playable audio tracks discovered on that page.")
-            return
-
+    if is_playlist:
         embed = discord.Embed(color=0x1DB954)
-        embed.set_author(name="📁 Collection Playlist Loaded")
-        embed.description = (f"Successfully loaded **{len(valid_tracks)}** tracks from the profile folder! "
-                             f"(limit: {MAX_PLAYLIST_TRACKS} per `/play`)")
+        embed.set_author(name="📁 Playlist Added")
+        embed.description = (
+            f"Added **{len(valid_tracks)}** tracks to the queue "
+            f"(starting at position **{first_position}**).")
+        if skipped:
+            embed.add_field(name="Unavailable tracks", value=str(skipped), inline=True)
         embed.set_footer(text=f"Requested by {interaction.user.display_name}")
         await interaction.followup.send(embed=embed)
-
     else:
-        # Fallback to single track loading sequence
-        track = Track(
-            title=data.get("title", "Unknown title"),
-            page_url=data.get("webpage_url") or query,
-            stream_url=data["url"],
-            duration=data.get("duration") or 0,
-            requester=interaction.user,
-        )
-        player.queue.append(track)
-
+        track = valid_tracks[0]
         embed = discord.Embed(color=0x1DB954)
         embed.set_author(name="➕ Added to Queue")
         embed.description = f"**{track.title}**"
-        embed.add_field(name="Position", value=f"{len(player.queue)}", inline=True)
+        embed.add_field(name="Position", value=str(first_position), inline=True)
         embed.add_field(name="Duration", value=track.fmt_duration(), inline=True)
         embed.set_footer(text=f"Requested by {interaction.user.display_name}")
         await interaction.followup.send(embed=embed)
