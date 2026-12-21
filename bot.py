@@ -116,6 +116,7 @@ inactive_config = {
     guild_id: {"channel_id": channel_id, "idle_since": None}
     for guild_id, channel_id in storage.load("inactive_channels").items()
 }
+moderation_warnings: dict[int, dict[int, list[str]]] = {}
 
 # Permission helpers, shared content and prefix-parsing helpers live in shared.py
 from shared import *  # noqa: F401,F403
@@ -1052,6 +1053,62 @@ async def qna(interaction: discord.Interaction, topic: Optional[str] = None):
 # Devs and the server owner always pass. Administrators pass automatically.
 # Everyone else needs the matching Discord permission. Devs and the owner also
 # skip the "equal or higher role" check (the bot's own role must still be high enough).
+
+@tree.command(name="warn", description="Warn a member")
+@app_commands.guild_only()
+@app_commands.describe(member="The member to warn", reason="Reason for the warning")
+@dev_or_permissions(manage_messages=True)
+async def warn(interaction: discord.Interaction, member: discord.Member, reason: str):
+    entries = moderation_warnings.setdefault(interaction.guild.id, {}).setdefault(member.id, [])
+    entries.append(reason)
+    await interaction.response.send_message(
+        f"⚠️ Warned {member.mention} for: **{truncate_text(reason, 1500)}**\n"
+        f"Total warnings: **{len(entries)}**",
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
+    await send_mod_log(interaction.guild, interaction.user, "Warning", member, reason)
+
+
+@tree.command(name="warnings", description="List warnings for a member")
+@app_commands.guild_only()
+@app_commands.describe(member="The member to inspect")
+@dev_or_permissions(manage_messages=True)
+async def warnings(interaction: discord.Interaction, member: discord.Member):
+    entries = moderation_warnings.get(interaction.guild.id, {}).get(member.id, [])
+    if not entries:
+        return await interaction.response.send_message(
+            f"{member.mention} has no warnings.",
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+    header = f"⚠️ Warnings for {member.mention}:\n"
+    lines = []
+    for index, reason in enumerate(entries, start=1):
+        line = f"{index}. {truncate_text(reason, 500)}"
+        if len(header) + sum(len(item) + 1 for item in lines) + len(line) > 1800:
+            lines.append(f"...and {len(entries) - index + 1} more warning(s).")
+            break
+        lines.append(line)
+    await interaction.response.send_message(
+        header + "\n".join(lines),
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
+
+
+@tree.command(name="clearwarnings", description="Clear all warnings for a member")
+@app_commands.guild_only()
+@app_commands.describe(member="The member whose warnings to clear")
+@dev_or_permissions(manage_messages=True)
+async def clearwarnings(interaction: discord.Interaction, member: discord.Member):
+    guild_warnings = moderation_warnings.get(interaction.guild.id, {})
+    removed = len(guild_warnings.pop(member.id, []))
+    if not guild_warnings:
+        moderation_warnings.pop(interaction.guild.id, None)
+    await interaction.response.send_message(
+        f"Cleared **{removed}** warning(s) for {member.mention}.",
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
+
 
 @tree.command(name="kick", description="Kick a member from the server")
 @app_commands.guild_only()
