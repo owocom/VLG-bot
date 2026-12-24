@@ -51,8 +51,6 @@ if FFMPEG_PATH is None:
     except (ImportError, RuntimeError):
         FFMPEG_PATH = "ffmpeg"
 
-yt_dlp.utils.bug_reports_message = lambda *a, **k: ""
-
 # 🔧 REMOVED "noplaylist": True globally to allow parsing full collections
 YTDL_OPTIONS = {
     "format": "bestaudio/best",
