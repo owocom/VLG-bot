@@ -224,7 +224,7 @@ Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) apply:
 - Apps made available to users in the EEA, Switzerland or the UK may only use **paid** services.
 - The terms require API users to be 18 or older, and don't allow apps directed at or likely to be used by people under 18.
 
-The AI also receives the facts in `bot_knowledge.md`, the server name and its prefix. Edit that file and restart the bot to change what it knows.
+The AI also receives the facts in `bot_knowledge.md`, the server name, its prefix and the names of its custom emojis, which it can use in replies. Edit that file and restart the bot to change what it knows.
 
 Check the current terms before enabling AI replies. To turn them off, leave `GEMINI_API_KEY` empty.
 

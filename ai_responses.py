@@ -23,6 +23,7 @@ DEFAULT_MODEL = "gemini-3.1-flash-lite"
 MAX_MEMORY_EXCHANGES = 20
 MEMORY_RETENTION_SECONDS = 7 * 24 * 60 * 60
 MAX_PROMPT_CHARS = 4000
+MAX_EMOJIS = 200
 AI_COOLDOWN_SECONDS = 10
 # Facts the AI can answer from. Edit the file and restart the bot to update them.
 KNOWLEDGE_FILE = Path(__file__).with_name("bot_knowledge.md")
@@ -243,6 +244,36 @@ def _age_text(seconds: float) -> str:
     return f"{hours // 24} days ago"
 
 
+def _usable_emojis(guild: discord.Guild) -> dict[str, discord.Emoji]:
+    """The server's custom emojis the bot is able to send, by name."""
+    usable = [emoji for emoji in guild.emojis if emoji.is_usable()]
+    return {emoji.name: emoji for emoji in usable[:MAX_EMOJIS]}
+
+
+def _emoji_facts(emojis: dict[str, discord.Emoji]) -> str:
+    if not emojis:
+        return ""
+    names = " ".join(f":{name}:" for name in emojis)
+    return (
+        "This server has custom emojis. Choose one by what its name suggests and write it "
+        "exactly as listed, only when it fits the message, and at most two per reply. "
+        f"Available: {names}"
+    )
+
+
+def _render_emojis(text: str, emojis: dict[str, discord.Emoji]) -> str:
+    """Turn :name: (or a tag with a made-up ID) into the real custom emoji."""
+    def swap(match: re.Match) -> str:
+        emoji = emojis.get(match[1] or match[2])
+        return str(emoji) if emoji else match[0]
+
+    rendered = re.sub(r"<a?:(\w+):\d+>|:(\w+):", swap, text)
+    if len(rendered) <= 2000:
+        return rendered
+    # Don't leave half an emoji tag at Discord's length limit.
+    return re.sub(r"<a?(:\w*(:\d*)?)?$", "", rendered[:2000])
+
+
 async def _generate(
     prompt: str,
     api_key: str,
@@ -369,11 +400,14 @@ async def handle_ai_reply(bot: discord.Client, message: discord.Message) -> bool
     username = message.author.name
     member_label = _member_label(message.author, display_name)
 
+    emojis = _usable_emojis(message.guild)
+
     async with lock:
         try:
             history = await asyncio.to_thread(_load_history, guild_id)
+            facts = f"{_server_facts(message.guild)}\n\n{_emoji_facts(emojis)}"
             response_text = await _generate(
-                prompt, api_key, model, member_label, history, _server_facts(message.guild))
+                prompt, api_key, model, member_label, history, facts)
         except (aiohttp.ClientError, TimeoutError, RuntimeError, ValueError, sqlite3.Error):
             logger.exception("Gemini response generation or memory access failed")
             response_text = "I couldn't get an AI response just now. Check the deployment logs and Gemini API key/model settings."
@@ -383,7 +417,7 @@ async def handle_ai_reply(bot: discord.Client, message: discord.Message) -> bool
 
         try:
             await message.reply(
-                response_text[:2000],
+                _render_emojis(response_text, emojis),
                 mention_author=False,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
