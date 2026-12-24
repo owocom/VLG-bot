@@ -212,9 +212,10 @@ def friendly_error(error: Exception) -> str:
         return ("YouTube rejected the session. Update yt-dlp and re-export "
                 "fresh cookies.")
     if "requested format is not available" in low:
-        return ("YouTube didn't provide a playable format. Update yt-dlp and "
-                "redeploy the bot; if it persists, check that the video is "
-                "available to the bot's host or try fresh cookies.")
+        return ("YouTube didn't provide a playable format. Redeploy with the "
+                "full yt-dlp runtime (EJS scripts and Deno); if it persists, "
+                "check that the video is available to the bot's host or try "
+                "fresh cookies.")
     if "private video" in low:
         return "That video is private."
     if "video unavailable" in low or "not available" in low:

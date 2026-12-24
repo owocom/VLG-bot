@@ -2,6 +2,6 @@ discord.py[voice]>=2.7
 davey>=0.1.7,<0.2
 PyNaCl
 Flask
-yt-dlp
+yt-dlp[default,deno]>=2026.7.4
 aiohttp
 imageio-ffmpeg

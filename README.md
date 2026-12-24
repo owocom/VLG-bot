@@ -132,7 +132,7 @@ YouTube may ask hosted servers to sign in to prove they are not a bot. Plain sea
 
 If YouTube requires cookies, export a fresh `cookies.txt` in Netscape format and add it to your host as a secret file. Set `YTDLP_COOKIES_FILE` to that file's path; the bot can also read Render's `/etc/secrets/cookies.txt` automatically or a local `cookies.txt`. Never commit or share the cookie file.
 
-If playback reports that the requested format is unavailable, rebuild or redeploy the bot to install the latest yt-dlp. If the error continues for one video, check whether that video can be played from the host or requires sign-in cookies.
+YouTube extraction requires yt-dlp's EJS challenge scripts and a JavaScript runtime; both are included by the `yt-dlp[default,deno]` requirement. Rebuild or redeploy after changing dependencies. If playback still reports that no format is available for one video, check whether it can be played from the host or requires sign-in cookies.
 
 ## Commands
 
