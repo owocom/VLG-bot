@@ -20,12 +20,9 @@ import asyncio
 import logging
 import math
 import os
-import queue
 import random
 import shutil
-import subprocess
 import tempfile
-import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -82,22 +79,9 @@ elif os.path.isfile("cookies.txt"):
     YTDL_OPTIONS["cookiefile"] = "cookies.txt"
 
 
-def _has_libopus() -> bool:
-    """Not every FFmpeg build can encode Opus; check once at startup."""
-    try:
-        out = subprocess.run([FFMPEG_PATH, "-hide_banner", "-encoders"],
-                             capture_output=True, text=True, timeout=15).stdout
-        return "libopus" in out
-    except Exception:
-        return False
-
-
-HAS_LIBOPUS = _has_libopus()
-log.info("FFmpeg: %s (libopus: %s)", FFMPEG_PATH, HAS_LIBOPUS)
-
 FFMPEG_OPTIONS = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
-    # Lower the level inside FFmpeg, before conversion to 16-bit audio can clip it
+    # Leave headroom before PCM is encoded by Discord's Opus encoder.
     "options": "-vn -af volume=-8dB",
     "executable": FFMPEG_PATH,
 }
@@ -126,8 +110,6 @@ class Track:
     duration: int
     requester: discord.Member
     fetched_at: float = field(default_factory=time.time)
-    start_offset: float = 0.0   # seconds to skip when (re)starting, e.g. after /volume
-    quiet: bool = False         # restart without a new "Now Playing" message
 
     def fmt_duration(self) -> str:
         if not self.duration:
@@ -193,7 +175,7 @@ def now_playing_embed(track: Track, player: GuildPlayer) -> discord.Embed:
 
 
 class CountingSource(discord.PCMVolumeTransformer):
-    """Fallback PCM source (used when FFmpeg has no Opus encoder)."""
+    """PCM source that tracks frames for playback failure detection."""
 
     def __init__(self, original: discord.AudioSource, volume: float):
         super().__init__(original, volume=volume)
@@ -204,73 +186,6 @@ class CountingSource(discord.PCMVolumeTransformer):
         if data:
             self.frames += 1
         return data
-
-
-OPUS_SILENCE = b"\xf8\xff\xfe"   # a 20 ms silent Opus packet
-PREFILL_PACKETS = 100           # ~2 s buffered before audio starts
-BUFFER_PACKETS = 500            # ~10 s read-ahead
-
-
-class CountingOpusSource(discord.FFmpegOpusAudio):
-    """FFmpeg-encoded Opus with a read-ahead buffer.
-
-    FFmpeg does the decoding and Opus encoding in its own process. A background
-    thread reads its packets into a buffer, so a slow moment on the host doesn't
-    make the audio speed up or slow down: it plays from the buffer, and if the
-    buffer runs dry it plays silence instead of bursting packets to catch up.
-    """
-
-    def __init__(self, *args, start_offset: float = 0.0, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.frames = 0                   # real packets played
-        self.base = start_offset          # where in the track this source began
-        self._buffer: queue.Queue = queue.Queue(maxsize=BUFFER_PACKETS)
-        self._stop = threading.Event()
-        self._done = threading.Event()
-        threading.Thread(target=self._fill, daemon=True).start()
-
-    @property
-    def position(self) -> float:
-        return self.base + self.frames * 0.02
-
-    def _put(self, data: bytes) -> None:
-        while not self._stop.is_set():
-            try:
-                self._buffer.put(data, timeout=0.5)
-                return
-            except queue.Full:
-                continue
-
-    def _fill(self) -> None:
-        try:
-            while not self._stop.is_set():
-                data = discord.FFmpegOpusAudio.read(self)
-                self._put(data)
-                if not data:
-                    break
-        except Exception:
-            log.exception("Error reading FFmpeg output")
-            self._put(b"")
-        finally:
-            self._done.set()
-
-    def read(self) -> bytes:
-        # Never block here: the voice thread must send a packet every 20 ms
-        if self._buffer.qsize() < PREFILL_PACKETS and not self._done.is_set() \
-                and self.frames == 0:
-            return OPUS_SILENCE
-        try:
-            data = self._buffer.get_nowait()
-        except queue.Empty:
-            return OPUS_SILENCE
-        if data:
-            self.frames += 1
-        return data
-
-    def cleanup(self) -> None:
-        self._stop.set()
-        super().cleanup()
-
 
 ALLOWED_HOSTS = ("soundcloud.com", "youtube.com", "youtu.be")
 
@@ -296,6 +211,10 @@ def friendly_error(error: Exception) -> str:
     if "page needs to be reloaded" in low:
         return ("YouTube rejected the session. Update yt-dlp and re-export "
                 "fresh cookies.")
+    if "requested format is not available" in low:
+        return ("YouTube didn't provide a playable format. Update yt-dlp and "
+                "redeploy the bot; if it persists, check that the video is "
+                "available to the bot's host or try fresh cookies.")
     if "private video" in low:
         return "That video is private."
     if "video unavailable" in low or "not available" in low:
@@ -466,33 +385,13 @@ async def _start_track(guild_id: int, vc: discord.VoiceClient,
 
     try:
         before = "-loglevel error " + FFMPEG_OPTIONS["before_options"]
-        offset, track.start_offset = track.start_offset, 0.0
-        if offset > 0:
-            before += f" -ss {offset:.2f}"
         kbps = max(64, min(int(vc.channel.bitrate / 1000), 384))
-        if HAS_LIBOPUS:
-            # Volume is applied by FFmpeg, so /volume restarts the track at its
-            # current position. Base level is -8 dB so loud tracks don't clip.
-            gain = 10 ** (-8 / 20) * player.volume
-            source = CountingOpusSource(
-                track.stream_url, bitrate=kbps,
-                # "opus"/"libopus"/"copy" mean stream copy (no filters allowed);
-                # any other value makes FFmpeg encode with libopus.
-                codec="opus_encode",
-                executable=FFMPEG_PATH, stderr=errors, before_options=before,
-                # compression_level 5 uses far less CPU than the default of 10
-                options=(f"-vn -af volume={gain:.3f} -application audio "
-                         "-compression_level 5"),
-                start_offset=offset,
-            )
-            vc.play(source, after=after)
-        else:
-            audio = discord.FFmpegPCMAudio(
-                track.stream_url, executable=FFMPEG_PATH, stderr=errors,
-                before_options=before, options=FFMPEG_OPTIONS["options"])
-            source = CountingSource(audio, volume=player.volume)
-            vc.play(source, after=after, bitrate=kbps, signal_type="music",
-                    expected_packet_loss=0.05)
+        audio = discord.FFmpegPCMAudio(
+            track.stream_url, executable=FFMPEG_PATH, stderr=errors,
+            before_options=before, options=FFMPEG_OPTIONS["options"])
+        source = CountingSource(audio, volume=player.volume)
+        vc.play(source, after=after, bitrate=kbps, signal_type="music",
+                expected_packet_loss=0.05)
     except Exception:
         if source is not None:
             source.cleanup()
@@ -551,10 +450,7 @@ async def _play_next(guild_id: int) -> None:
         except Exception as e:
             log.warning("Could not update voice channel status: %s", e)
 
-        if track.quiet:
-            track.quiet = False
-        else:
-            await notify(player, now_playing_embed(track, player))
+        await notify(player, now_playing_embed(track, player))
         return
 
     if finished is not None:
@@ -937,22 +833,10 @@ async def volume(interaction: discord.Interaction, level: app_commands.Range[int
 
     vc = interaction.guild.voice_client
     source = vc.source if vc else None
-    note = ""
     if isinstance(source, discord.PCMVolumeTransformer):
         source.volume = player.volume
-    elif isinstance(source, CountingOpusSource) and player.current:
-        if vc.is_playing():
-            # The level is set inside FFmpeg, so restart at the current position
-            track = player.current
-            track.start_offset = source.position
-            track.quiet = True
-            player.queue.appendleft(track)
-            do_skip(vc, player)
-            note = " (restarting the track at the same spot)"
-        else:
-            note = " (applies when playback resumes on the next track)"
 
-    await interaction.response.send_message(f"🔊 Volume set to **{level}%**{note}")
+    await interaction.response.send_message(f"🔊 Volume set to **{level}%**")
 
 
 @app_commands.command(name="shuffle", description="Shuffle the queue")
