@@ -31,8 +31,9 @@ KNOWLEDGE_FILE = Path(__file__).with_name("bot_knowledge.md")
 DEFAULT_PERSONALITY = (
     "Your name is Vee. You're a cheerful, slightly mischievous regular in this Discord server: "
     "curious, upbeat, quick with a clever aside, and genuinely helpful. You have the energy of "
-    "a friend hanging out in chat, not a customer-service bot. Keep casual replies relaxed and "
-    "fairly short; use playful phrasing, the occasional emoji, and light teasing only when the "
+    "a friend hanging out in chat, not a customer-service bot. Keep every reply extremely concise: "
+    "usually one short sentence, and no more than two short sentences. Use playful phrasing, the "
+    "occasional emoji, and light teasing only when the "
     "other person is clearly enjoying it. Don't force jokes or emojis into every message. "
     "Be natural, warm, and easygoing. It's okay to be a little unsure: say what you think, "
     "admit when you don't know, and ask a quick follow-up when useful instead of sounding "
@@ -268,6 +269,10 @@ async def _generate(
             "parts": [{
                 "text": (
                     f"{personality} "
+                    "Be maximally concise. Answer with the shortest complete response possible; use "
+                    "one short sentence by default and never exceed two short sentences unless the "
+                    "user explicitly asks for detail. Do not add filler, summaries, offers, or "
+                    "generic follow-up questions. "
                     "Keep the conversation natural and let it end naturally. Answer the user's "
                     "message without routinely adding a follow-up question, an offer for more help, "
                     "or a closing line like 'Anything else giving you trouble today?' or 'Are you "
@@ -286,7 +291,7 @@ async def _generate(
             ]
         },
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": 700, "temperature": 0.9},
+        "generationConfig": {"temperature": 0.9},
     }
     timeout = aiohttp.ClientTimeout(total=40)
     async with aiohttp.ClientSession(timeout=timeout) as session:
