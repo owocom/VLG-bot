@@ -59,9 +59,17 @@ YTDL_OPTIONS = {
     "format_sort": ["abr", "asr", "proto"],
     "format_sort_force": True,
     "quiet": True,
-    "no_warnings": True,
+    "no_warnings": False,
+    "logger": log,
     "source_address": "0.0.0.0",
 }
+
+DENO_PATH = shutil.which("deno")
+if DENO_PATH:
+    YTDL_OPTIONS["js_runtimes"] = {"deno": {"path": DENO_PATH}}
+    log.info("yt-dlp JavaScript runtime: Deno (%s)", DENO_PATH)
+else:
+    log.warning("Deno is not on PATH; YouTube may return no playable formats")
 
 # Hosts can provide a secret-file path directly. Render Secret Files live in
 # /etc/secrets (read-only), which yt-dlp can read without copying.
