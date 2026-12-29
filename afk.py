@@ -18,7 +18,7 @@ def _card(text: str, colour: discord.Colour, title: str | None = None) -> discor
 
 
 def _set_card(name: str, reason: str) -> discord.Embed:
-    return _card(f"💤 **{name}** is now AFK\n📝 {reason}", discord.Colour.blurple())
+    return _card(f"📴 **{name}** is now AFK\n📝 {reason}", discord.Colour.blurple())
 
 
 def _set(user_id: int, reason: str) -> str:
@@ -30,7 +30,7 @@ def _set(user_id: int, reason: str) -> str:
 
 async def prefix_afk(message: discord.Message, reason: str = "AFK") -> str:
     reason = discord.utils.escape_mentions(_set(message.author.id, reason))
-    return f"💤 **{message.author.display_name}** is now AFK\n📝 {reason}"
+    return f"📴 **{message.author.display_name}** is now AFK\n📝 {reason}"
 
 
 async def prefix_afklist(guild: discord.Guild) -> discord.Embed:
@@ -42,7 +42,7 @@ async def prefix_afklist(guild: discord.Guild) -> discord.Embed:
     text = "\n".join(lines) or "✨ Everyone's here!"
     if len(text) > 4000:
         text = text[:4000].rsplit("\n", 1)[0] + "\n..."
-    return _card(text, discord.Colour.blurple(), "💤 AFK list")
+    return _card(text, discord.Colour.blurple(), "📴 AFK list")
 
 
 async def handle_message(message: discord.Message) -> None:
