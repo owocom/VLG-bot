@@ -29,7 +29,7 @@ https://discord.com/oauth2/authorize?client_id=1548652504655331409
 
 - **Moderation:** kick, ban, timeout, roles, channel management and optional logs
 - **Levels:** based on chat activity, with automatic level roles
-- **Music:** SoundCloud search and links supported by `yt-dlp`, with a queue
+- **Music:** plays audio files that members upload, with a queue
 - **Server setup:** welcome messages, log and moderation channels, custom prefix, level-up message on/off
 - **Utility and fun:** AFK, avatar and profile info, leaderboard, New Year countdown, games and random content
 - **AI replies:** optional Gemini replies with short per-server memory
@@ -68,7 +68,6 @@ Fill in `.env`. Variables already set by a host take priority over the file.
 | `GEMINI_API_KEY` | No | Enables AI replies. Read [AI replies](#ai-replies-gemini) first |
 | `GEMINI_MODEL` | No | Model ID (default `gemini-3.1-flash-lite`) |
 | `AI_PERSONALITY` | No | Replaces the default AI personality |
-| `YTDLP_COOKIES_FILE` | No | Path to a host secret file containing Netscape-format YouTube cookies |
 | `LOG_GUILD_ID` | No | Server whose log channel receives technical logs |
 | `LOG_LEVEL` | No | For example `INFO` or `DEBUG` |
 | `DB_PATH` | No | Database file (default `bot.db` next to `bot.py`) |
@@ -126,13 +125,6 @@ A Compute Engine VM running the Docker commands above works like any other serve
 
 [Free web services](https://render.com/docs/free) are not suitable for keeping data: they spin down after 15 minutes without inbound traffic, their filesystem is erased on restart, redeploy or spin-down, and they can't use persistent disks. On a paid service, attach a persistent disk and point `DB_PATH` to a file on it. The built-in web page on `PORT` serves Render's web service check.
 
-### YouTube on hosted servers
-
-YouTube may ask hosted servers to sign in to prove they are not a bot. Plain search terms in `/play` use SoundCloud. `/play` only accepts SoundCloud and YouTube links.
-
-If YouTube requires cookies, export a fresh `cookies.txt` in Netscape format and add it to your host as a secret file. Set `YTDLP_COOKIES_FILE` to that file's path; the bot can also read Render's `/etc/secrets/cookies.txt` automatically or a local `cookies.txt`. Never commit or share the cookie file.
-
-YouTube extraction requires yt-dlp's EJS challenge scripts and a JavaScript runtime; both are included by the `yt-dlp[default,deno]` requirement. Rebuild or redeploy after changing dependencies. If playback still reports that no format is available for one video, check whether it can be played from the host or requires sign-in cookies.
 
 ## Commands
 
@@ -143,12 +135,12 @@ YouTube extraction requires yt-dlp's EJS challenge scripts and a JavaScript runt
 | Moderation | `/warn` `/warnings` `/clearwarnings` `/kick` `/ban` `/timeout` `/removetimeout` `/purge` `/addrole` `/removerole` |
 | Server | `/setup` (also `/setup_wizard`, `/server-setup`) `/createcategory` `/createchannel` `/createvoice` `/movechannel` `/say` `/setstatus` (developers only) |
 | Levels | `/level` `/levelroles` `/levelsync` `/levelmessages` |
-| Music | `/join` `/leave` `/play` `/pause` `/resume` `/stop` `/skip` `/queue` `/nowplaying` `/volume` `/shuffle` `/loop` `/remove` `/clear` `/replay` |
+| Music | `/play` `/queue` `/skip` `/stop` `/leave` |
 | Utility | `/afk` `/afklist` `/avatar` `/whois` `/newyear` |
 | Fun | `/coinflip` `/rate` `/8ball` `/slap` `/roast` `/qna` `/cat` `/dog` `/meme` `/joke` `/fact` `/ship` `/choose` |
 | AI memory | `/ai-memory-forget` `/ai-memory-clear` |
 
-Each member can get one AI reply every 10 seconds per server, and one `/play` adds at most 50 playlist tracks.
+Each member can get one AI reply every 10 seconds per server, and the music queue holds at most 25 tracks.
 
 Warnings are kept in memory and reset when the bot restarts.
 
@@ -230,7 +222,7 @@ Check the current terms before enabling AI replies. To turn them off, leave `GEM
 
 ### Other services
 
-Discord carries all bot activity. `/cat`, `/dog`, `/meme`, `/joke` and `/fact` call public APIs without sending member data. Music lookups send your search or link to SoundCloud or the linked site.
+Discord carries all bot activity. `/cat`, `/dog`, `/meme`, `/joke` and `/fact` call public APIs without sending member data. Music playback reads the audio file you upload from Discord.
 
 ### Deleting data manually
 

@@ -9,7 +9,7 @@ Your replies are generated with Google's Gemini.
 
 ## What the bot can do
 - Levels: chatting earns XP. `/level`, `/levelroles`, `/levelsync`, `/levelmessages` (turns level-up messages on or off), and `!v leaderboard`.
-- Music: `/play` (search terms use SoundCloud; SoundCloud and YouTube links work), `/queue`, `/skip`, `/pause`, `/resume`, `/stop`, `/leave`, `/volume`, `/loop`, `/shuffle`.
+- Music: `/play` takes an uploaded audio file (no links or search). Also `/queue`, `/skip`, `/stop`, `/leave`.
 - Moderation: `/kick`, `/ban`, `/timeout`, `/removetimeout`, `/purge` (deletes the bot's own latest 1-100 messages in a channel, not other people's), `/addrole`, `/removerole`.
 - Server admin (owner, administrators or developers): `/say` makes the bot post a message in the current channel (it refuses messages containing a banned term, including inside other words), plus `/createcategory`, `/createchannel`, `/createvoice` and `/movechannel`. `/setstatus` is for the bot's developers only.
 - Server: `/setup` for the log, moderation and welcome channels, a one-symbol custom prefix such as `!` or `?` and turning level-up messages on or off.
