@@ -128,7 +128,7 @@ A Compute Engine VM running the Docker commands above works like any other serve
 
 ### YouTube on hosted servers
 
-YouTube may ask hosted servers to sign in to prove they are not a bot. Plain search terms in `/play` use SoundCloud. `/play` only accepts SoundCloud and YouTube links.
+YouTube may ask hosted servers to sign in to prove they are not a bot. Plain search terms in `/play` use SoundCloud. You can also upload an audio file. `/play` only accepts SoundCloud and YouTube links.
 
 If YouTube requires cookies, export a fresh `cookies.txt` in Netscape format and add it to your host as a secret file. Set `YTDLP_COOKIES_FILE` to that file's path; the bot can also read Render's `/etc/secrets/cookies.txt` automatically or a local `cookies.txt`. Never commit or share the cookie file.
 
