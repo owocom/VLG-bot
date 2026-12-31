@@ -104,6 +104,9 @@ fun.setup(bot, tree)
 # Registers the AFK system (slash + `!v` prefix)
 afk.setup(bot, tree)
 
+# Registers /ai-memory-forget and /ai-memory-clear
+ai_responses.register_memory_commands(tree)
+
 # Registers the New Year countdown (slash command)
 countdown.setup(bot, tree)
 
@@ -826,13 +829,9 @@ async def on_message(message: discord.Message):
                     pass
         return
 
-    if bot.user in message.mentions and not message.mention_everyone:
-        if f"<@{bot.user.id}>" in message.content or f"<@!{bot.user.id}>" in message.content:
-            try:
-                await message.reply("Hi")
-            except discord.HTTPException:
-                pass
-            return
+    # Gemini answers mentions of the bot and replies to its messages
+    if not message.mention_everyone and await ai_responses.handle_ai_reply(bot, message):
+        return
 
     if "vlg" in content_lower:
         try:
